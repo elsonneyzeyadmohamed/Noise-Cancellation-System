@@ -1,0 +1,21 @@
+# MATLAB
+*.asv
+*.m~
+*.autosave
+slprj/
+*.mex*
+
+# Verilog / ModelSim / Questa / Vivado / Quartus
+work/
+transcript
+*.wlf
+*.vcd
+*.fst
+*.log
+*.jou
+*.pb
+*.str
+xsim.dir/
+db/
+incremental_db/
+output_files/
