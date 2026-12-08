@@ -6,7 +6,7 @@ duration = 10;
 N = fs * duration;
 n = (0:N-1)';
 
-K1 = 18;                     % Filter 1 (Noise Canceller) order (covers 17-tap room_path)
+K1 = 20;                     % Filter 1 (Noise Canceller) order (covers 17-tap room_path)
 K2 = 10;                     % Filter 2 (Crosstalk Canceller) order
 
 % Hardware-Friendly Power-of-2 Step Sizes & Regularization
@@ -100,6 +100,7 @@ crosstalk8 = filter(leak_path8, 1, s8_delayed);
 
 street_noise8 = 0.20 * load_and_prep('street2.wav', fs, N);
 X_all(:,8) = street_noise8 + crosstalk8;
+rng(42);   % re-seed so the scenario-8 dither is identical to gen_golden_vectors_sc8.m
 D_all(:,8) = s8 + filter(room_path, 1, street_noise8) + 0.01 * randn(N, 1);
 
 warmup_samples = round(0.5 * fs);
@@ -112,6 +113,7 @@ case_names = scenarios';
 input_snr_flt   = zeros(8, 1);
 imp_flt         = zeros(8, 1);
 output_snr_flt  = zeros(8, 1);
+vad_flt_all     = zeros(N, 8);      % VAD flags, for float-vs-fixed comparison
 
 for sc = 1:8
     x = X_all(:, sc);
@@ -153,6 +155,7 @@ for sc = 1:8
         elseif vad_hangover > 0, vad_hangover = vad_hangover - 1;
         end
         talking = (vad_hangover > 0);
+        vad_flt_all(i, sc) = double(talking);
 
         if talking
             e2(i)  = x(i) - (w2' * u2);
@@ -160,7 +163,6 @@ for sc = 1:8
             e1(i)  = d(i) - (w1' * u1);
             shift2 = ceil(log2(eps_reg2 + (u2' * u2)));
             w2     = w2 + (mu2_hw * 2^(-shift2)) * e2(i) * u2;
-            if norm(w2) > 0.8, w2 = w2 * (0.8 / norm(w2)); end
         else
             e2(i)  = x(i);
             u1     = [e2(i); buf_x(1:end-1)];
@@ -199,7 +201,9 @@ FW_WACC = 22;   % Weight accumulator Q2.22 (24-bit signed)
 FW_PWR  = 26;   % Squared power Q6.26 (32-bit unsigned)
 
 MAX_SIG  =  2^15 - 1;   MIN_SIG  = -2^15;
+MAX_WTAP =  2^17 - 1;   MIN_WTAP = -2^17;     % 18-bit signed tap range
 MAX_WACC =  2^23 - 1;   MIN_WACC = -2^23;
+MAX_PWR  =  2^32 - 1;                         % 32-bit unsigned power range
 
 MU1_SHIFT = 7;
 MU2_SHIFT = 8;
@@ -212,6 +216,7 @@ sat    = @(val, lo, hi) min(max(val, lo), hi);
 
 imp_fxp     = zeros(8, 1);
 out_snr_fxp = zeros(8, 1);
+vad_mismatch = zeros(8, 1);     % % of samples where float and fixed VAD disagree
 
 for sc = 1:8
     x_q = sat(round(X_all(:, sc) * 2^FW_SIG), MIN_SIG, MAX_SIG);
@@ -224,6 +229,7 @@ for sc = 1:8
 
     e1_q = zeros(N, 1);
     e2_q = zeros(N, 1);
+    vad_q = zeros(N, 1);
 
     P_d = 2^(FW_PWR - 12); P_x = 2^(FW_PWR - 12); P_e1 = 2^(FW_PWR - 12);
     P_d_bg = 2^(FW_PWR - 12); P_x_bg = 2^(FW_PWR - 12); P_e1_floor = 2^(FW_PWR - 10);
@@ -233,7 +239,7 @@ for sc = 1:8
         u2     = buf_e1(:);
         u1_pre = [x_q(i); buf_x(1:end-1)];
 
-        w1_tap  = rshift(w1_q, FW_WACC - FW_WTAP);
+        w1_tap  = sat(rshift(w1_q, FW_WACC - FW_WTAP), MIN_WTAP, MAX_WTAP);
         y1_pre  = sat(rshift(w1_tap' * u1_pre, FW_WTAP), MIN_SIG, MAX_SIG);
         e1_curr = sat(d_q(i) - y1_pre, MIN_SIG, MAX_SIG);
 
@@ -247,22 +253,25 @@ for sc = 1:8
             P_d_bg     = max(P_d_bg     + floor((P_d  - P_d_bg)     / 256), FLOOR_MIN);
         end
 
-        lhs_ratio = P_d * P_x_bg;
-        rhs_ratio = P_x * P_d_bg;
+        % Integer-exact VAD: uint64 products, fractional thresholds as integer ratios
+        lhs_ratio = uint64(P_d) * uint64(P_x_bg);
+        rhs_ratio = uint64(P_x) * uint64(P_d_bg);
+        e1_hi     = (2 * P_e1 > 5 * P_e1_floor);                   % P_e1 > 2.5 * floor
         if P_x > 2 * P_x_bg
-            speech_detected = (i > warmup_vad) && (P_e1 > 2.5 * P_e1_floor) && (lhs_ratio > 2.25 * rhs_ratio);
+            speech_detected = (i > warmup_vad) && e1_hi && (4 * lhs_ratio > 9 * rhs_ratio);    % ratio > 2.25
         else
-            speech_detected = (i > warmup_vad) && (P_e1 > 2.5 * P_e1_floor) && ...
-                              ((lhs_ratio > 1.375 * rhs_ratio) || (P_e1 > 4 * P_e1_floor));
+            speech_detected = (i > warmup_vad) && e1_hi && ...
+                              ((8 * lhs_ratio > 11 * rhs_ratio) || (P_e1 > 4 * P_e1_floor));   % ratio > 1.375
         end
 
         if speech_detected, vad_hangover = 256;
         elseif vad_hangover > 0, vad_hangover = vad_hangover - 1;
         end
         talking = (vad_hangover > 0);
+        vad_q(i) = double(talking);
 
         if talking
-            w2_tap  = rshift(w2_q, FW_WACC - FW_WTAP);
+            w2_tap  = sat(rshift(w2_q, FW_WACC - FW_WTAP), MIN_WTAP, MAX_WTAP);
             y2_val  = sat(rshift(w2_tap' * u2, FW_WTAP), MIN_SIG, MAX_SIG);
             e2_q(i) = sat(x_q(i) - y2_val, MIN_SIG, MAX_SIG);
 
@@ -270,31 +279,29 @@ for sc = 1:8
             y1_val  = sat(rshift(w1_tap' * u1, FW_WTAP), MIN_SIG, MAX_SIG);
             e1_q(i) = sat(d_q(i) - y1_val, MIN_SIG, MAX_SIG);
 
-            norm2_int = EPS2_INT + (u2' * u2);
+            norm2_int = min(EPS2_INT + (u2' * u2), MAX_PWR);
             shift2    = ceil(log2(norm2_int)) - FW_PWR;
-            tot_sh2   = (2*FW_SIG - FW_WACC) + MU2_SHIFT + shift2;
-            if tot_sh2 >= 0, dw2 = rshift(e2_q(i) * u2, tot_sh2);
-            else, dw2 = (e2_q(i) * u2) * 2^(-tot_sh2);
-            end
-            w2_q = sat(w2_q + dw2, MIN_WACC, MAX_WACC);
+            tot_sh2   = (2*FW_SIG - FW_WACC) + MU2_SHIFT + shift2;   % always >= 10
+            dw2       = rshift(e2_q(i) * u2, tot_sh2);
+            w2_q      = sat(w2_q + dw2, MIN_WACC, MAX_WACC);
         else
             e2_q(i) = x_q(i);
             u1      = [e2_q(i); buf_x(1:end-1)];
             y1_val  = sat(rshift(w1_tap' * u1, FW_WTAP), MIN_SIG, MAX_SIG);
             e1_q(i) = sat(d_q(i) - y1_val, MIN_SIG, MAX_SIG);
 
-            norm1_int = EPS1_INT + (u1' * u1);
+            norm1_int = min(EPS1_INT + (u1' * u1), MAX_PWR);
             shift1    = ceil(log2(norm1_int)) - FW_PWR;
-            tot_sh1   = (2*FW_SIG - FW_WACC) + MU1_SHIFT + shift1;
-            if tot_sh1 >= 0, dw1 = rshift(e1_q(i) * u1, tot_sh1);
-            else, dw1 = (e1_q(i) * u1) * 2^(-tot_sh1);
-            end
-            w1_q = sat(w1_q + dw1, MIN_WACC, MAX_WACC);
+            tot_sh1   = (2*FW_SIG - FW_WACC) + MU1_SHIFT + shift1;   % always >= 7
+            dw1       = rshift(e1_q(i) * u1, tot_sh1);
+            w1_q      = sat(w1_q + dw1, MIN_WACC, MAX_WACC);
         end
 
         buf_e1 = [e1_q(i); buf_e1(1:end-1)];
         buf_x  = [e2_q(i); buf_x(1:end-1)];
     end
+
+    vad_mismatch(sc) = 100 * mean(vad_flt_all(:, sc) ~= vad_q);
 
     e1_float = e1_q / 2^FW_SIG;
     d_float  = d_q  / 2^FW_SIG;
@@ -320,8 +327,8 @@ end
 %  COMPARISON TABLE
 %  ========================================================================
 fxp_table = table(case_names, round(input_snr_flt, 2), round(imp_flt, 2), round(imp_fxp, 2), ...
-                  round(imp_fxp - imp_flt, 2), round(out_snr_fxp, 2), ...
-    'VariableNames', {'Case_Name', 'Input_SNR_dB', 'Float_Imp_dB', 'Fixed16_Imp_dB', 'Delta_dB', 'Fixed16_Out_SNR_dB'});
+                  round(imp_fxp - imp_flt, 2), round(out_snr_fxp, 2), round(vad_mismatch, 2), ...
+    'VariableNames', {'Case_Name', 'Input_SNR_dB', 'Float_Imp_dB', 'Fixed16_Imp_dB', 'Delta_dB', 'Fixed16_Out_SNR_dB', 'VAD_Mismatch_pct'});
 
 disp('=== 16-BIT (Q3.13) BIT-TRUE FIXED-POINT vs. FLOATING-POINT ===');
 disp(fxp_table);
