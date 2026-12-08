@@ -14,7 +14,9 @@ FW_WACC = 22;                  % Weight accumulator Q2.22 (24-bit signed)
 FW_PWR  = 26;                  % Squared power Q6.26 (32-bit unsigned)
 
 MAX_SIG  =  2^15 - 1;   MIN_SIG  = -2^15;
+MAX_WTAP =  2^17 - 1;   MIN_WTAP = -2^17;     % 18-bit signed tap range
 MAX_WACC =  2^23 - 1;   MIN_WACC = -2^23;
+MAX_PWR  =  2^32 - 1;                         % 32-bit unsigned power range
 
 MU1_SHIFT = 7;
 MU2_SHIFT = 8;
@@ -48,6 +50,10 @@ d_float       = s8 + filter(room_path, 1, street_noise8) + 0.01 * randn(N, 1);
 x_q = sat(round(x_float * 2^FW_SIG), MIN_SIG, MAX_SIG);
 d_q = sat(round(d_float * 2^FW_SIG), MIN_SIG, MAX_SIG);
 
+% Input clipping report (a silent clip would hide inside the golden vectors)
+fprintf('Input clipping: x = %d samples, d = %d samples\n', ...
+        nnz(abs(x_float * 2^FW_SIG) > MAX_SIG), nnz(abs(d_float * 2^FW_SIG) > MAX_SIG));
+
 %% 3. Run Bit-True Fixed-Point Reference Loop
 w1_q       = zeros(K1, 1);
 w2_q       = zeros(K2, 1);
@@ -73,8 +79,8 @@ for i = 1:N
     u2     = buf_e1(:);
     u1_pre = [x_q(i); buf_x(1:end-1)];
 
-    % Pre-VAD FIR1 evaluation
-    w1_tap  = rshift(w1_q, FW_WACC - FW_WTAP);
+    % Pre-VAD FIR1 evaluation (taps saturated to 18-bit signed Q2.16)
+    w1_tap  = sat(rshift(w1_q, FW_WACC - FW_WTAP), MIN_WTAP, MAX_WTAP);
     y1_pre  = sat(rshift(w1_tap' * u1_pre, FW_WTAP), MIN_SIG, MAX_SIG);
     e1_curr = sat(d_q(i) - y1_pre, MIN_SIG, MAX_SIG);
 
@@ -90,14 +96,16 @@ for i = 1:N
         P_d_bg     = max(P_d_bg     + floor((P_d  - P_d_bg)     / 256), FLOOR_MIN);
     end
 
-    % Division-free VAD cross-multiplication
-    lhs_ratio = P_d * P_x_bg;
-    rhs_ratio = P_x * P_d_bg;
+    % Division-free VAD cross-multiplication (integer-exact: uint64 products,
+    % fractional thresholds scaled to integer ratios -> shift-add in RTL)
+    lhs_ratio = uint64(P_d) * uint64(P_x_bg);
+    rhs_ratio = uint64(P_x) * uint64(P_d_bg);
+    e1_hi     = (2 * P_e1 > 5 * P_e1_floor);                       % P_e1 > 2.5 * floor
     if P_x > 2 * P_x_bg
-        speech_detected = (i > warmup_vad) && (P_e1 > 2.5 * P_e1_floor) && (lhs_ratio > 2.25 * rhs_ratio);
+        speech_detected = (i > warmup_vad) && e1_hi && (4 * lhs_ratio > 9 * rhs_ratio);        % ratio > 2.25
     else
-        speech_detected = (i > warmup_vad) && (P_e1 > 2.5 * P_e1_floor) && ...
-                          ((lhs_ratio > 1.375 * rhs_ratio) || (P_e1 > 4 * P_e1_floor));
+        speech_detected = (i > warmup_vad) && e1_hi && ...
+                          ((8 * lhs_ratio > 11 * rhs_ratio) || (P_e1 > 4 * P_e1_floor));       % ratio > 1.375
     end
 
     if speech_detected
@@ -110,7 +118,7 @@ for i = 1:N
 
     % Dual-filter NLMS update
     if talking
-        w2_tap  = rshift(w2_q, FW_WACC - FW_WTAP);
+        w2_tap  = sat(rshift(w2_q, FW_WACC - FW_WTAP), MIN_WTAP, MAX_WTAP);
         y2_val  = sat(rshift(w2_tap' * u2, FW_WTAP), MIN_SIG, MAX_SIG);
         e2_q(i) = sat(x_q(i) - y2_val, MIN_SIG, MAX_SIG);
 
@@ -118,30 +126,22 @@ for i = 1:N
         y1_val  = sat(rshift(w1_tap' * u1, FW_WTAP), MIN_SIG, MAX_SIG);
         e1_q(i) = sat(d_q(i) - y1_val, MIN_SIG, MAX_SIG);
 
-        norm2_int = EPS2_INT + (u2' * u2);
+        norm2_int = min(EPS2_INT + (u2' * u2), MAX_PWR);
         shift2    = ceil(log2(norm2_int)) - FW_PWR;
-        tot_sh2   = (2*FW_SIG - FW_WACC) + MU2_SHIFT + shift2;
-        if tot_sh2 >= 0
-            dw2 = rshift(e2_q(i) * u2, tot_sh2);
-        else
-            dw2 = (e2_q(i) * u2) * 2^(-tot_sh2);
-        end
-        w2_q = sat(w2_q + dw2, MIN_WACC, MAX_WACC);
+        tot_sh2   = (2*FW_SIG - FW_WACC) + MU2_SHIFT + shift2;   % always >= 10 (norm >= EPS2_INT)
+        dw2       = rshift(e2_q(i) * u2, tot_sh2);
+        w2_q      = sat(w2_q + dw2, MIN_WACC, MAX_WACC);
     else
         e2_q(i) = x_q(i);
         u1      = [e2_q(i); buf_x(1:end-1)];
         y1_val  = sat(rshift(w1_tap' * u1, FW_WTAP), MIN_SIG, MAX_SIG);
         e1_q(i) = sat(d_q(i) - y1_val, MIN_SIG, MAX_SIG);
 
-        norm1_int = EPS1_INT + (u1' * u1);
+        norm1_int = min(EPS1_INT + (u1' * u1), MAX_PWR);
         shift1    = ceil(log2(norm1_int)) - FW_PWR;
-        tot_sh1   = (2*FW_SIG - FW_WACC) + MU1_SHIFT + shift1;
-        if tot_sh1 >= 0
-            dw1 = rshift(e1_q(i) * u1, tot_sh1);
-        else
-            dw1 = (e1_q(i) * u1) * 2^(-tot_sh1);
-        end
-        w1_q = sat(w1_q + dw1, MIN_WACC, MAX_WACC);
+        tot_sh1   = (2*FW_SIG - FW_WACC) + MU1_SHIFT + shift1;   % always >= 7 (norm >= EPS1_INT)
+        dw1       = rshift(e1_q(i) * u1, tot_sh1);
+        w1_q      = sat(w1_q + dw1, MIN_WACC, MAX_WACC);
     end
 
     buf_e1 = [e1_q(i); buf_e1(1:end-1)];
