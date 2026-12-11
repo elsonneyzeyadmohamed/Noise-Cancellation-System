@@ -1,39 +1,3 @@
-// ============================================================================
-// anc_top : Adaptive Noise & Crosstalk Canceller - complete datapath
-//
-//   VAD  ->  talking
-//   FIR-1 + NLMS-1 (K1 = 20)   noise canceller      e1 = d - W1 * [e2, e2 hist]
-//   FIR-2 + NLMS-2 (K2 = 10)   crosstalk canceller  e2 = x - W2 * [e1 hist]
-//   z^-1 chains buf_x (19) and buf_e1 (10), MUX selecting e2 (x or x - y2)
-//
-//   Per-sample schedule (spec section 9), started by 'sample_valid':
-//     1. PRE-PASS  : FIR-1 full pass, tap 0 = x            -> e1_curr
-//     2. VAD       : en strobe with (d, x, e1_curr); wait for vad.done; talking
-//     3a talking=1 : FIR-2 -> e2 ; FIR-1 tap-0 re-pass with e2 -> e1 ;
-//                    NLMS-2 learns (e2, u2)                    [W1 frozen]
-//     3b talking=0 : e2 = x, e1 = e1_curr ; NLMS-1 learns (e1, u1) [W2 bypassed]
-//     4. FINISH    : e1_out valid, buf_x <- e2, buf_e1 <- e1 (both always shift)
-//
-//   Weight updates take effect from the NEXT sample.
-//
-//   Cycle cost (K1=20, K2=10), measured:   VAD_MULT_MODE=1 (parallel mult) ~ 90
-//   clocks, VAD_MULT_MODE=0 (bit-serial, no DSP) up to ~ 190, against 3125 per
-//   sample at 50 MHz / 16 kHz.
-//
-//   Notes
-//     * sample_valid must not arrive while 'busy' is high.
-//     * soft_rst: pulse it between samples (busy = 0).  It flushes weights,
-//       delay lines AND the VAD state (powers, floors, hangover, warm-up).
-//     * k1_len / k2_len / mu / freeze / leak are latched at sample start;
-//       VAD configuration inputs are latched by the VAD at its 'en'.
-//     * k_len ports are $clog2(K_MAX+1) bits wide (5 / 4); an AXI 6-bit field
-//       must be clamped and truncated by the caller.
-//     * floor_min must be driven with the intended FLOOR_MIN (spec default
-//       32'h0000_1000 = 2^12).  A value of 0 is clamped to 1 by the VAD, which
-//       makes the VAD blind (spec 14.D "FLOOR_MIN encoding").
-//     * core_en = 0 bypasses everything (out = d); the VAD is not evaluated on
-//       bypassed samples, so its state is frozen during bypass.
-// ============================================================================
 module anc_top #(
     parameter K1_MAX         = 20,
     parameter K2_MAX         = 10,
