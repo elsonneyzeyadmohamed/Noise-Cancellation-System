@@ -2,10 +2,10 @@
 // Audio I/O wrapper: reset sync + I2S clock generator + RX (2x INMP441)
 // + DAC source mux + TX (PCM5102A). The ANC core connects to the core_* side.
 //
-//   mic_sd --> i2s_rx --> d, x, sample_valid --> (core) --> e1, e2, core_valid
-//                                   |                            |
-//                                   +--------> dac_mux <---------+
-//                                                 |
+//   mic_sd --> i2s_rx --> d, x, sample_valid --> (core) --> e1, core_valid
+//                                   |                          |
+//                                   +--------> dac_mux <-------+
+//                                                 |      core_en: 1 = e1, 0 = d
 //                                              i2s_tx --> dac_din
 module i2s_audio_top #(
     parameter integer CLK_DIV        = 48,    // 49.152 MHz -> fs = 16 kHz
@@ -23,8 +23,7 @@ module i2s_audio_top #(
     output wire               dac_din,
 
     // control
-    input  wire               core_en,
-    input  wire [1:0]         dac_mux_sel,    // 00 e1, 01 d, 10 x, 11 e2
+    input  wire               core_en,        // DAC source: 1 = enhanced e1, 0 = direct d
 
     // to the core
     output wire               rst,            // synchronized, active high
@@ -34,8 +33,7 @@ module i2s_audio_top #(
 
     // from the core
     input  wire               core_valid,
-    input  wire signed [15:0] e1,
-    input  wire signed [15:0] e2
+    input  wire signed [15:0] e1
 );
     wire               rise_en, fall_en;
     wire [4:0]         bit_cnt;
@@ -54,9 +52,9 @@ module i2s_audio_top #(
         .d_q(d), .x_q(x), .sample_valid(sample_valid));
 
     dac_mux u_mux (
-        .clk(clk), .rst(rst), .core_en(core_en), .dac_mux_sel(dac_mux_sel),
+        .clk(clk), .rst(rst), .core_en(core_en),
         .sample_valid(sample_valid), .core_valid(core_valid),
-        .e1(e1), .e2(e2), .d(d), .x(x), .dac_sample(dac_sample));
+        .e1(e1), .d(d), .dac_sample(dac_sample));
 
     i2s_tx #(.IN_SHIFT(TX_SHIFT)) u_tx (
         .clk(clk), .rst(rst), .bclk_fall_en(fall_en), .bit_cnt(bit_cnt),
