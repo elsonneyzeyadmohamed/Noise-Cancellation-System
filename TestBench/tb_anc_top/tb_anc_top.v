@@ -1,30 +1,4 @@
 `timescale 1ns/1ps
-// ============================================================================
-// tb_anc_top : file-driven testbench for the complete canceller (anc_top)
-//
-//  INPUT FILES  (plain text, one value per line, hex, 16-bit two's complement
-//                Q3.13 -> e.g. 0x2000 = +1.0, 0xE000 = -1.0 ; no header)
-//     D_FILE   d.hex          primary mic   d_q
-//     X_FILE   x.hex          reference mic x_q
-//
-//  OPTIONAL EXPECTED FILES (same format; checked only if the file exists)
-//     E1_EXP   e1_exp.hex     MATLAB e1_q  (16 b)
-//     E2_EXP   e2_exp.hex     MATLAB e2_q  (16 b)
-//     TK_EXP   talking_exp.hex  0 / 1 per line
-//     W1_EXP   w1_exp.hex     final w1_q, 20 lines, 24-bit two's complement hex (6 digits)
-//     W2_EXP   w2_exp.hex     final w2_q, 10 lines
-//
-//  OUTPUT FILES (always written)
-//     e1_rtl.hex  e2_rtl.hex  talking_rtl.hex  w1_rtl.hex  w2_rtl.hex
-//
-//  Number of samples:  +N=<count> on the vvp command line, else N_DEFAULT.
-//  Settings are parameters below (override with -P / -g or edit them).
-//
-//  Run (Icarus):
-//     iverilog -g2005 -o sim tb_anc_top.v anc_top.v fir_mac.v nlms_upd.v \
-//              z_delay_line.v mux2.v vad.v vad_mult.v
-//     vvp sim +N=160000
-// ============================================================================
 module tb_anc_top;
 
     parameter integer MAXN          = 262144;
