@@ -2,6 +2,8 @@
 
 Real-time, two-microphone adaptive noise cancellation implemented in Verilog for an Intel/Altera Cyclone IV FPGA. The hardware design captures stereo I2S microphone data, filters it, runs an adaptive ANC core, and sends the enhanced signal to an I2S DAC. A UART stream can also report captured and enhanced samples.
 
+![Complete FPGA noise cancellation hardware setup](docs/images/hardware-assembled-system.png)
+
 ## Project contents
 
 - [`FPGA/`](FPGA/README.md) contains the board-level Quartus project and the RAM-backed FPGA implementation. This is the hardware deliverable.
