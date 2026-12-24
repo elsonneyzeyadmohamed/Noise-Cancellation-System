@@ -5,7 +5,7 @@ Real-time, two-microphone adaptive noise cancellation implemented in Verilog for
 ## Project contents
 
 - [`FPGA/`](FPGA/README.md) contains the board-level Quartus project and the RAM-backed FPGA implementation. This is the hardware deliverable.
-- [`RTL/`](RTL/README.md) contains the original parameterized ANC core and its simulation-oriented blocks.
+- [`RTL/`](RTL/README.md) contains the original parameterized ANC core and its simulation-oriented blocks before steering area optimization to map hardware of FPGA.
 - [`TestBench/`](TestBench/README.md) contains testbenches for the original RTL.
 - [`MATLAB/`](MATLAB/) contains the fixed-point model, coefficient/profile scripts, audio inputs, and example results.
 - [`golden_vectors_sc8/`](golden_vectors_sc8/README.md) contains reference vectors for fixed-point checking.
