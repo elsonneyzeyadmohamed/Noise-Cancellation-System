@@ -10,6 +10,7 @@ Real-time, two-microphone adaptive noise cancellation implemented in Verilog for
 - [`MATLAB/`](MATLAB/) contains the fixed-point model, coefficient/profile scripts, audio inputs, and example results.
 - [`golden_vectors_sc8/`](golden_vectors_sc8/README.md) contains reference vectors for fixed-point checking.
 - [`docs/Noise-Cancellation-Presentation.pdf`](docs/Noise-Cancellation-Presentation.pdf) introduces the motivation and example use cases.
+- [`results/`](results/README.md) contains recorded audio and hardware/analysis images.
 
 ## FPGA quick start
 
