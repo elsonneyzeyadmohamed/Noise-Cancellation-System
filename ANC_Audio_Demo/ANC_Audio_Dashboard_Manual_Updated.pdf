@@ -1,0 +1,76 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 2746 >>
+stream
+BT /F1 22 Tf 0.08 0.18 0.30 rg 48 744 Td (ANC AUDIO DASHBOARD) Tj ET
+
+BT /F1 10 Tf 0.25 0.42 0.60 rg 48 714 Td (User Manual | Updated for WAV pair loading) Tj ET
+
+BT /F1 13 Tf 0.05 0.36 0.54 rg 48 694 Td (SETUP AND LAUNCH) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 671 Td (Open PowerShell in the extracted application folder. Install Python 3.10+ with Tk) Tj ET
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 656 Td (support, then run:) Tj ET
+
+0.91 0.95 0.96 rg 42 637 528 15 re f
+BT /F1 9 Tf 0.05 0.30 0.20 rg 48 641 Td (python -m venv .venv) Tj ET
+
+0.91 0.95 0.96 rg 42 620 528 15 re f
+BT /F1 9 Tf 0.05 0.30 0.20 rg 48 624 Td (.venv\Scripts\python.exe -m pip install -r requirements.txt) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 607 Td (No activation is needed. Install dependencies once. To open the GUI later:) Tj ET
+
+0.91 0.95 0.96 rg 42 588 528 15 re f
+BT /F1 9 Tf 0.05 0.30 0.20 rg 48 592 Td (.venv\Scripts\python.exe main.py) Tj ET
+
+BT /F1 13 Tf 0.05 0.36 0.54 rg 48 575 Td (LOAD YOUR BEFORE / AFTER WAV FILES) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 552 Td (1. Click Load WAV Pair above the visualization panels.) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 537 Td (2. Select the original / before WAV in the first picker.) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 522 Td (3. Select the enhanced / after WAV in the second picker.) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 507 Td (The sample rates must match. PCM 8, 16, 24, and 32-bit WAV files are supported. Stereo) Tj ET
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 492 Td (is downmixed to mono. If durations differ, the longer file is trimmed to match. Loaded) Tj ET
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 477 Td (signals replace the current recording and appear in the waveform and spectrum panels.) Tj ET
+
+BT /F1 13 Tf 0.05 0.36 0.54 rg 48 462 Td (USE THE INTERFACE) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 439 Td (Original and Enhanced panels each have Play and Stop. The third panel shows the) Tj ET
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 424 Td (spectrum. The seek bar above the plots seeks during playback. KPI cards show RMS levels,) Tj ET
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 409 Td (reduction, and sample rate. Use Save WAV Pair to export both signals.) Tj ET
+
+BT /F1 13 Tf 0.05 0.36 0.54 rg 48 394 Td (DEMO AND FPGA) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 371 Td (Demo Mode: Connect, then Start for live simulated audio. Stop retains the samples. Enter) Tj ET
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 356 Td (a duration and click Capture for a fresh timed recording.) Tj ET
+
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 341 Td (Hardware note: current RTL has no UART audio transmitter, so FPGA audio streaming is not) Tj ET
+BT /F1 10 Tf 0.15 0.18 0.23 rg 48 326 Td (available. Local WAV loading and Demo Mode are usable.) Tj ET
+
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000185 00000 n 
+0000000311 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+3109
+%%EOF
